@@ -121,6 +121,17 @@ private val SINGLE_WORDS = listOf(
     // stress
     Word("nemocnice", "hospital", Focus.STRESS),
     Word("rozumím", "I understand", Focus.STRESS),
+    // weather
+    Word("počasí", "weather", Focus.LONG, topic = WEATHER),
+    Word("déšť", "rain", Focus.SIBILANTS, topic = WEATHER),
+    Word("sníh", "snow", Focus.LONG, topic = WEATHER),
+    Word("vítr", "wind", Focus.NO_VOWEL, topic = WEATHER),
+    Word("slunce", "sun", Focus.STRESS, topic = WEATHER),
+    Word("bouřka", "thunderstorm", Focus.R_HACEK, topic = WEATHER),
+    Word("mráz", "frost", Focus.LONG, topic = WEATHER),
+    Word("mlha", "fog", Focus.NO_VOWEL, topic = WEATHER),
+    Word("duha", "rainbow", Focus.CH, topic = WEATHER),
+    Word("chladno", "chilly", Focus.CH, topic = WEATHER),
 )
 
 private val PAIRS = listOf(
@@ -157,6 +168,7 @@ private const val MEETING = "Meeting people"
 private const val CAFE = "Café & restaurant"
 private const val TRAVEL = "Getting around"
 private const val DAILY = "Everyday life"
+private const val WEATHER = "Weather"
 
 private fun sentence(cz: String, en: String, focus: Focus, topic: String) =
     Word(cz, en, focus, Level.SENTENCE, topic = topic)
@@ -200,6 +212,21 @@ private val SENTENCES = listOf(
     sentence("Nevím, kde to je.", "I don't know where it is.", Focus.LONG, DAILY),
     sentence("To je dobrý nápad.", "That's a good idea.", Focus.LONG, DAILY),
     sentence("Ještě jednou, prosím.", "Once more, please.", Focus.SIBILANTS, DAILY),
+
+    sentence("Jaké je dnes počasí?", "What's the weather like today?", Focus.LONG, WEATHER),
+    sentence("Prší.", "It's raining.", Focus.R_HACEK, WEATHER),
+    sentence("Sněží.", "It's snowing.", Focus.SOFT, WEATHER),
+    sentence("Svítí slunce.", "The sun is shining.", Focus.LONG, WEATHER),
+    sentence("Venku je zima.", "It's cold outside.", Focus.STRESS, WEATHER),
+    sentence("Je horko.", "It's hot.", Focus.CH, WEATHER),
+    sentence("Je hezky, ale chladno.", "It's nice, but chilly.", Focus.CH, WEATHER),
+    sentence("Fouká silný vítr.", "There's a strong wind.", Focus.LONG, WEATHER),
+    sentence("Celý den je zataženo.", "It's overcast all day.", Focus.LONG, WEATHER),
+    sentence("Zítra má pršet.", "It's supposed to rain tomorrow.", Focus.R_HACEK, WEATHER),
+    sentence("Vezmi si deštník.", "Take an umbrella.", Focus.SIBILANTS, WEATHER),
+    sentence("Blíží se bouřka.", "A storm is coming.", Focus.R_HACEK, WEATHER),
+    sentence("Kolik je stupňů?", "What's the temperature?", Focus.SOFT, WEATHER),
+    sentence("Dneska je krásně.", "It's lovely today.", Focus.LONG, WEATHER),
 )
 
 private val TWISTERS = listOf(

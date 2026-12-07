@@ -118,11 +118,14 @@ fun App() {
     var tab by remember { mutableStateOf(Tab.PRACTICE) }
     var level by remember { mutableStateOf(Level.WORD) }
     var focus by remember { mutableStateOf<Focus?>(null) }
+    var topic by remember { mutableStateOf<String?>(null) }
     var word by remember { mutableStateOf(progress.pick(WORDS.filter { it.level == Level.WORD }, null)) }
     var result by remember { mutableStateOf<Assessment?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun pool() = WORDS.filter { it.level == level && (focus == null || it.focus == focus) }
+    fun pool() = WORDS.filter {
+        it.level == level && (focus == null || it.focus == focus) && (topic == null || it.topic == topic)
+    }
 
     fun show(w: Word) {
         speech.stopSpeaking()
@@ -160,15 +163,22 @@ fun App() {
                     progress = progress,
                     level = level,
                     focus = focus,
+                    topic = topic,
                     word = word,
                     result = result,
                     error = error,
                     onLevel = { l ->
                         level = l
-                        if (focus != null && WORDS.none { it.level == l && it.focus == focus }) focus = null
+                        if (topic != null && WORDS.none { it.level == l && it.topic == topic }) topic = null
+                        if (focus != null && pool().isEmpty()) focus = null
                         nextWord()
                     },
                     onFocus = { f -> focus = f; nextWord() },
+                    onTopic = { t ->
+                        topic = t
+                        if (pool().isEmpty()) focus = null
+                        nextWord()
+                    },
                     onNext = ::nextWord,
                     onResult = { a ->
                         result = a
@@ -182,6 +192,7 @@ fun App() {
                     onPractise = { w ->
                         level = w.level
                         focus = null
+                        topic = null
                         show(w)
                         tab = Tab.PRACTICE
                     },
@@ -200,11 +211,13 @@ private fun PracticeScreen(
     progress: Progress,
     level: Level,
     focus: Focus?,
+    topic: String?,
     word: Word,
     result: Assessment?,
     error: String?,
     onLevel: (Level) -> Unit,
     onFocus: (Focus?) -> Unit,
+    onTopic: (String?) -> Unit,
     onNext: () -> Unit,
     onResult: (Assessment) -> Unit,
     onError: (String?) -> Unit,
@@ -303,19 +316,13 @@ private fun PracticeScreen(
         Row(
             Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SoundPicker(level, focus, onFocus, enabled = !busy)
-            Spacer(Modifier.weight(1f))
-            progress.version // refresh when scores change
-            progress.get(word)?.let {
-                Text(
-                    "best ${it.best} · ${it.attempts} ${if (it.attempts == 1) "try" else "tries"}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            SoundPicker(level, focus, topic, onFocus, enabled = !busy)
+            Spacer(Modifier.width(8.dp))
+            TopicPicker(level, topic, onTopic, enabled = !busy)
         }
 
         // The word
@@ -335,6 +342,15 @@ private fun PracticeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
+                progress.version // refresh when scores change
+                progress.get(word)?.let {
+                    Text(
+                        "best ${it.best} · ${it.attempts} ${if (it.attempts == 1) "try" else "tries"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
                 WordCard(word, result, speech)
                 AnimatedVisibility(
                     visible = result != null || error != null,
@@ -486,9 +502,11 @@ private fun CompareBar(
 }
 
 @Composable
-private fun SoundPicker(level: Level, focus: Focus?, onFocus: (Focus?) -> Unit, enabled: Boolean) {
+private fun SoundPicker(level: Level, focus: Focus?, topic: String?, onFocus: (Focus?) -> Unit, enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
-    val available = Focus.entries.filter { f -> WORDS.any { it.level == level && it.focus == f } }
+    val available = Focus.entries.filter { f ->
+        WORDS.any { it.level == level && it.focus == f && (topic == null || it.topic == topic) }
+    }
     Box {
         AssistChip(
             onClick = { open = true },
@@ -500,6 +518,28 @@ private fun SoundPicker(level: Level, focus: Focus?, onFocus: (Focus?) -> Unit, 
             DropdownMenuItem(text = { Text("All sounds") }, onClick = { open = false; onFocus(null) })
             available.forEach { f ->
                 DropdownMenuItem(text = { Text(f.label) }, onClick = { open = false; onFocus(f) })
+            }
+        }
+    }
+}
+
+/** Situation filter (Weather, Café…), shown only for levels that have topics. */
+@Composable
+private fun TopicPicker(level: Level, topic: String?, onTopic: (String?) -> Unit, enabled: Boolean) {
+    val topics = WORDS.filter { it.level == level }.mapNotNull { it.topic }.distinct()
+    if (topics.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AssistChip(
+            onClick = { open = true },
+            enabled = enabled,
+            label = { Text("Topic: ${topic ?: "all"}", maxLines = 1) },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("All topics") }, onClick = { open = false; onTopic(null) })
+            topics.forEach { t ->
+                DropdownMenuItem(text = { Text(t) }, onClick = { open = false; onTopic(t) })
             }
         }
     }

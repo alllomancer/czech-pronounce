@@ -108,3 +108,16 @@ class SentenceTest {
         }
     }
 }
+
+class WeatherTest {
+    @Test fun weatherTopicHasWordsAndSentences() {
+        val weather = WORDS.filter { it.topic == "Weather" }
+        assertTrue(weather.count { it.level == Level.WORD } >= 8)
+        assertTrue(weather.count { it.level == Level.SENTENCE } >= 10)
+    }
+
+    @Test fun everyItemIsUnique() {
+        val dupes = WORDS.groupBy { it.key }.filterValues { it.size > 1 }.keys
+        assertEquals(emptySet<String>(), dupes)
+    }
+}
