@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Výslovnost iPhone test</title>
+<style>
+  :root {
+    --bg: #f8f9fc; --card: #eef1f7; --text: #1a1c20; --muted: #5a6170;
+    --primary: #11457e; --on-primary: #fff; --good: #2e7d32; --bad: #c62828; --warn: #c77700;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111318; --card: #1d2026; --text: #e3e5ea; --muted: #a2a8b5;
+      --primary: #a9c7ff; --on-primary: #002f65; --good: #81c784; --bad: #ef9a9a; --warn: #ffb74d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px 32px; }
+  main { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 4px 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 16px; }
+  section { background: var(--card); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  button { appearance: none; border: 0; border-radius: 999px; padding: 12px 18px; font: inherit;
+    font-weight: 600; background: var(--primary); color: var(--on-primary); margin: 4px 6px 4px 0; }
+  button.secondary { background: transparent; color: var(--primary); box-shadow: inset 0 0 0 1.5px var(--primary); }
+  button:disabled { opacity: .45; }
+  .word { font-size: 40px; font-weight: 800; text-align: center; margin: 6px 0; }
+  .status { min-height: 1.4em; color: var(--muted); }
+  ul { margin: 6px 0 0; padding-left: 20px; }
+  li { margin: 2px 0; }
+  .ok { color: var(--good); font-weight: 600; }
+  .no { color: var(--bad); font-weight: 600; }
+  .maybe { color: var(--warn); font-weight: 600; }
+  pre { white-space: pre-wrap; word-break: break-word; font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Výslovnost iPhone check</h1>
+  <p class="lead">Checks whether this phone's browser can hear Czech and speak it. Takes a minute. Nothing is stored or sent anywhere except to Apple's own dictation service when you speak.</p>
+
+  <section>
+    <h2>1. Czech voice</h2>
+    <button id="speak">Play “Dobrý den, jak se máte?”</button>
+    <div class="status" id="voiceStatus">Looking for Czech voices…</div>
+  </section>
+
+  <section>
+    <h2>2. Speech recognition</h2>
+    <div class="word">řeka</div>
+    <p style="margin:0;text-align:center;color:var(--muted)">Tap the button, allow the microphone, and say the word.</p>
+    <div style="text-align:center;margin-top:8px">
+      <button id="listen">🎤 Say it</button>
+    </div>
+    <div class="status" id="recStatus"></div>
+    <ul id="alts"></ul>
+  </section>
+
+  <section>
+    <h2>3. Results</h2>
+    <ul id="summary"></ul>
+    <button class="secondary" id="copy">Copy results</button>
+    <div class="status" id="copyStatus"></div>
+    <pre id="raw"></pre>
+  </section>
+</main>
+<script>
+(function () {
+  const results = {
+    device: navigator.userAgent,
+    standalone: !!(window.navigator.standalone || matchMedia('(display-mode: standalone)').matches),
+    recognitionApi: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+    czechVoices: null,
+    czechSpoken: null,
+    recognized: null,
+    alternatives: 0,
+    interim: false,
+    error: null,
+  };
+  const $ = (id) => document.getElementById(id);
+
+  // ---- Voices
+  function czechVoices() {
+    return speechSynthesis.getVoices().filter(v => /^cs(-|_|$)/i.test(v.lang));
+  }
+  function showVoices() {
+    const cz = czechVoices();
+    results.czechVoices = cz.map(v => `${v.name} (${v.lang})`);
+    $('voiceStatus').innerHTML = cz.length
+      ? `<span class="ok">Found ${cz.length}:</span> ${results.czechVoices.join(', ')}`
+      : '<span class="no">No Czech voice listed.</span> Tap play anyway: iPhone sometimes still speaks Czech.';
+    render();
+  }
+  if ('speechSynthesis' in window) {
+    showVoices();
+    speechSynthesis.onvoiceschanged = showVoices;
+    setTimeout(showVoices, 1500);
+  } else {
+    $('voiceStatus').innerHTML = '<span class="no">This browser has no speech output.</span>';
+  }
+  $('speak').onclick = () => {
+    const u = new SpeechSynthesisUtterance('Dobrý den, jak se máte?');
+    u.lang = 'cs-CZ';
+    const v = czechVoices()[0];
+    if (v) u.voice = v;
+    u.rate = 0.9;
+    u.onend = () => {
+      $('voiceStatus').innerHTML += '<br>Did that sound Czech? <button class="secondary" id="yesCz">Yes</button><button class="secondary" id="noCz">No</button>';
+      $('yesCz').onclick = () => { results.czechSpoken = true; render(); };
+      $('noCz').onclick = () => { results.czechSpoken = false; render(); };
+    };
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  };
+
+  // ---- Recognition
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Rec) {
+    $('listen').disabled = true;
+    $('recStatus').innerHTML = '<span class="no">Speech recognition isn\'t available in this browser.</span>';
+  }
+  $('listen').onclick = () => {
+    const r = new Rec();
+    r.lang = 'cs-CZ';
+    r.maxAlternatives = 5;
+    r.interimResults = true;
+    r.continuous = false;
+    $('alts').innerHTML = '';
+    results.error = null;
+    $('recStatus').textContent = 'Listening…';
+    $('listen').disabled = true;
+    r.onresult = (e) => {
+      const res = e.results[e.results.length - 1];
+      if (!res.isFinal) {
+        results.interim = true;
+        $('recStatus').textContent = 'Hearing: ' + res[0].transcript;
+        return;
+      }
+      const alts = Array.from(res).map(a => ({ text: a.transcript, conf: a.confidence }));
+      results.alternatives = alts.length;
+      results.recognized = alts.map(a => a.text);
+      $('alts').innerHTML = alts.map(a =>
+        `<li>${escapeHtml(a.text)} <span style="color:var(--muted)">(${a.conf ? Math.round(a.conf * 100) + '%' : 'no confidence'})</span></li>`
+      ).join('');
+      render();
+    };
+    r.onerror = (e) => {
+      results.error = e.error + (e.message ? ': ' + e.message : '');
+      $('recStatus').innerHTML = `<span class="no">Error: ${escapeHtml(results.error)}</span>` +
+        (e.error === 'service-not-allowed' ? '<br>Turn on Dictation: Settings → General → Keyboard → Enable Dictation.' : '');
+      render();
+    };
+    r.onend = () => {
+      $('listen').disabled = false;
+      if (!results.error && !results.recognized) $('recStatus').textContent = 'Heard nothing. Try again, a bit louder.';
+      else if (results.recognized) $('recStatus').textContent = 'Done.';
+    };
+    try { r.start(); } catch (err) { results.error = String(err); render(); $('listen').disabled = false; }
+  };
+
+  // ---- Summary
+  function line(state, text) {
+    const cls = state === true ? 'ok' : state === false ? 'no' : 'maybe';
+    const mark = state === true ? '✓' : state === false ? '✗' : '?';
+    return `<li><span class="${cls}">${mark}</span> ${text}</li>`;
+  }
+  function render() {
+    const heardCzech = results.recognized ? results.recognized.some(t => /[řěščžýáíéůú]/i.test(t) || /reka/i.test(t)) : null;
+    $('summary').innerHTML = [
+      line(results.recognitionApi, 'Speech recognition available'),
+      line(results.recognized ? heardCzech : (results.error ? false : null),
+        results.recognized ? `Heard: “${escapeHtml(results.recognized[0])}”` : (results.error ? 'Recognition failed' : 'Recognition not tried yet')),
+      line(results.alternatives > 1 ? true : results.recognized ? false : null, `Several guesses (${results.alternatives || '–'})`),
+      line(results.interim ? true : results.recognized ? false : null, 'Live guesses while speaking'),
+      line(results.czechVoices ? results.czechVoices.length > 0 : null, 'Czech voice listed'),
+      line(results.czechSpoken, 'Czech voice sounded right'),
+      line(null, results.standalone ? 'Running from home screen' : 'Running in Safari (not home screen)'),
+    ].join('');
+    $('raw').textContent = JSON.stringify(results, null, 2);
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(JSON.stringify(results, null, 2)); $('copyStatus').textContent = 'Copied. Paste it back to Claude.'; }
+    catch { $('copyStatus').textContent = 'Couldn\'t copy. Take a screenshot instead.'; }
+  };
+  render();
+})();
+</script>
+</body>
+</html>
