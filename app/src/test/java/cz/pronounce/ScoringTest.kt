@@ -121,3 +121,64 @@ class WeatherTest {
         assertEquals(emptySet<String>(), dupes)
     }
 }
+
+class VocabTest {
+    private fun w(cz: String) = VOCABULARY.first { it.cz == cz }
+
+    @Test fun meaningAcceptsSynonymsAndFillerWords() {
+        val dum = w("dům").vocab!!.meanings
+        assertTrue(VocabCheck.meaning(listOf("it means home"), dum).correct)
+        assertTrue(VocabCheck.meaning(listOf("a house"), dum).correct)
+        assertTrue(VocabCheck.meaning(listOf("horse", "house"), dum).correct) // second guess counts
+        assertTrue(!VocabCheck.meaning(listOf("car"), dum).correct)
+    }
+
+    @Test fun verbMeaningWithOrWithoutTo() {
+        val jist = w("jíst").vocab!!.meanings
+        assertTrue(VocabCheck.meaning(listOf("to eat"), jist).correct)
+        assertTrue(VocabCheck.meaning(listOf("eat"), jist).correct)
+    }
+
+    @Test fun sentenceAcceptsInflectedForms() {
+        val r = VocabCheck.sentence(listOf("Můžu dostat sklenici vody?"), w("voda"))
+        assertTrue(r.passed)
+        assertEquals("vody", r.formUsed)
+        assertTrue(VocabCheck.sentence(listOf("vidím malého psa"), w("pes")).passed)
+    }
+
+    @Test fun negatedVerbCounts() {
+        assertTrue(VocabCheck.sentence(listOf("já nevím kde to je"), w("vědět")).passed)
+    }
+
+    @Test fun wordAloneIsTooShortAndMissingWordFails() {
+        val alone = VocabCheck.sentence(listOf("voda"), w("voda"))
+        assertTrue(alone.usedWord && !alone.longEnough)
+        val missing = VocabCheck.sentence(listOf("mám rád pivo"), w("voda"))
+        assertTrue(!missing.usedWord)
+    }
+
+    @Test fun everyExampleUsesItsOwnWord() {
+        VOCABULARY.forEach { assertTrue(it.cz, VocabCheck.sentence(listOf(it.vocab!!.example), it).passed) }
+    }
+
+    @Test fun drillScoreWeights() {
+        val full = VocabDrill(
+            step = VocabStep.DONE,
+            pron = Assessment(100, Verdict.PERFECT, "x", ""),
+            meaning = MeaningResult(true, "x"),
+            sentence = SentenceResult(true, true, "x", "x"),
+        )
+        assertEquals(100, full.score)
+        assertEquals(40, full.copy(meaning = null, sentence = null).score)
+    }
+}
+
+class TypedMeaningTest {
+    @Test fun typedAnswersAreForgivingAboutCaseAndTypos() {
+        val m = VOCABULARY.first { it.cz == "kočka" }.vocab!!.meanings
+        assertTrue(VocabCheck.meaning(listOf("Cat"), m).correct)
+        assertTrue(VocabCheck.meaning(listOf("a cat."), m).correct)
+        assertTrue(VocabCheck.meaning(listOf("expensiv"), VOCABULARY.first { it.cz == "drahý" }.vocab!!.meanings).correct)
+        assertTrue(!VocabCheck.meaning(listOf("dog"), m).correct)
+    }
+}

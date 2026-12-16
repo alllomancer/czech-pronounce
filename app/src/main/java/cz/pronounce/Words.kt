@@ -37,6 +37,7 @@ enum class Level(val label: String) {
     PAIR("Minimal pairs"),
     PHRASE("Phrases"),
     SENTENCE("Sentences"),
+    VOCAB("Vocabulary"),
     TWISTER("Twisters"),
 }
 
@@ -52,12 +53,14 @@ data class Word(
     val contrast: Word? = null,
     /** Everyday situation, for sentences ("At the café"). */
     val topic: String? = null,
+    /** For vocabulary drills: accepted meanings, word forms and an example sentence. */
+    val vocab: VocabInfo? = null,
 ) {
     val key: String get() = "${level.name}:$cz"
 
     /** Hard cap on a recording. Normally it ends sooner, when you stop speaking. */
     val maxRecordMs: Long get() = when (level) {
-        Level.WORD, Level.PAIR -> 6_000
+        Level.WORD, Level.PAIR, Level.VOCAB -> 6_000
         Level.PHRASE -> 10_000
         Level.SENTENCE -> 15_000
         Level.TWISTER -> 20_000
@@ -65,7 +68,7 @@ data class Word(
 
     /** Silence that means "finished speaking". Longer for phrases, which have pauses between words. */
     val endSilenceMs: Long get() = when (level) {
-        Level.WORD, Level.PAIR -> 900
+        Level.WORD, Level.PAIR, Level.VOCAB -> 900
         Level.PHRASE, Level.SENTENCE, Level.TWISTER -> 1_500
     }
 }
@@ -244,4 +247,4 @@ private val TWISTERS = listOf(
     Word("šel pštros s pštrosicí", "an ostrich walked with a female ostrich", Focus.SIBILANTS, Level.TWISTER),
 )
 
-val WORDS: List<Word> = SINGLE_WORDS + PAIRS + PHRASES + SENTENCES + TWISTERS
+val WORDS: List<Word> = SINGLE_WORDS + PAIRS + PHRASES + SENTENCES + VOCABULARY + TWISTERS

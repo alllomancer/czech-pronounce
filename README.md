@@ -4,8 +4,9 @@ Shows you a Czech word, lets you hear it, listens to you say it, and scores how 
 
 ## Features
 
-- **Four levels:** single words, minimal pairs, phrases, and tongue twisters. A sound filter (ř, ch/h, soft consonants, long vowels, r/l as vowels, č š ž, stress) narrows practice to one sound.
+- **Levels:** single words, minimal pairs, phrases, everyday sentences, vocabulary, and tongue twisters. A sound filter (ř, ch/h, soft consonants, long vowels, r/l as vowels, č š ž, stress) narrows practice to one sound.
 - **Minimal pairs** (rada/řada, dal/dál, sál/šál…): if the recognizer hears the other word, the app says exactly which sound slipped. "Hear both" plays the pair back to back.
+- **Vocabulary:** 31 everyday words in three steps. Say the word, give its meaning in English (type it or say it), then use it in your own Czech sentence. Any common form of the word counts (voda → vodu, vědět → nevím). Each step can be skipped, and an example sentence is shown at the end.
 - **Compare:** records you, then plays the native version followed by your recording, to train your ear.
 - **Progress:** scores are saved on the phone. The Progress tab shows averages per sound and the words that need work, and words you score low on come up more often.
 

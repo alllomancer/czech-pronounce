@@ -70,6 +70,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -183,8 +184,9 @@ fun App() {
                     onResult = { a ->
                         result = a
                         // Nothing recognised is usually silence or a mis-tap, not a real attempt.
-                        if (a.heard != null) progress.record(word, a.score)
+                        if (a.heard != null && word.level != Level.VOCAB) progress.record(word, a.score)
                     },
+                    onRecord = { score -> progress.record(word, score) },
                     onError = { error = it; if (it != null) result = null },
                 )
                 Tab.PROGRESS -> ProgressScreen(
@@ -220,6 +222,7 @@ private fun PracticeScreen(
     onTopic: (String?) -> Unit,
     onNext: () -> Unit,
     onResult: (Assessment) -> Unit,
+    onRecord: (Int) -> Unit,
     onError: (String?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -239,17 +242,70 @@ private fun PracticeScreen(
         if (hasMic) action() else { pending = action; micPermission.launch(Manifest.permission.RECORD_AUDIO) }
     }
 
+    // Vocabulary drill: say it → say what it means → use it in a sentence.
+    var drill by remember(word.key) { mutableStateOf(VocabDrill()) }
+    fun feel(ok: Boolean) =
+        haptics.performHapticFeedback(if (ok) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
+    fun finishDrill(d: VocabDrill) {
+        drill = d.copy(step = VocabStep.DONE)
+        onRecord(drill.score)
+    }
+
     fun startListening() = withMic {
         onError(null)
         recorder.clear()
-        speech.listen(
-            onResult = { hyps, conf ->
-                val a = Scoring.assess(word.cz, hyps, conf, word.contrast)
-                haptics.performHapticFeedback(if (a.score >= 60) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
-                onResult(a)
-            },
-            onFail = { onError(it) },
-        )
+        val vocab = word.vocab
+        if (vocab != null && drill.step == VocabStep.DONE) drill = VocabDrill()
+        when {
+            vocab != null && drill.step == VocabStep.MEANING -> speech.listen(
+                language = "en-US",
+                onResult = { hyps, _ ->
+                    val m = VocabCheck.meaning(hyps, vocab.meanings)
+                    feel(m.correct)
+                    drill = drill.copy(meaning = m, step = if (m.correct) VocabStep.SENTENCE else VocabStep.MEANING)
+                },
+                onFail = { onError(it) },
+            )
+            vocab != null && drill.step == VocabStep.SENTENCE -> speech.listen(
+                onResult = { hyps, _ ->
+                    val r = VocabCheck.sentence(hyps, word)
+                    feel(r.passed)
+                    val d = drill.copy(sentence = r)
+                    if (r.passed) finishDrill(d) else drill = d
+                },
+                onFail = { onError(it) },
+            )
+            else -> speech.listen(
+                onResult = { hyps, conf ->
+                    val a = Scoring.assess(word.cz, hyps, conf, word.contrast)
+                    feel(a.score >= 60)
+                    onResult(a)
+                    if (vocab != null) {
+                        drill = drill.copy(pron = a, step = if (a.score >= VocabDrill.PASS) VocabStep.MEANING else VocabStep.SAY)
+                    }
+                },
+                onFail = { onError(it) },
+            )
+        }
+    }
+
+    fun checkTypedMeaning(text: String) {
+        val vocab = word.vocab ?: return
+        if (text.isBlank()) return
+        onError(null)
+        val m = VocabCheck.meaning(listOf(text), vocab.meanings).copy(typed = true)
+        feel(m.correct)
+        drill = drill.copy(meaning = m, step = if (m.correct) VocabStep.SENTENCE else VocabStep.MEANING)
+    }
+
+    fun skipStep() {
+        onError(null)
+        drill = when (drill.step) {
+            VocabStep.SAY -> drill.copy(step = VocabStep.MEANING)
+            VocabStep.MEANING -> drill.copy(meaningRevealed = true, step = VocabStep.SENTENCE)
+            VocabStep.SENTENCE -> { finishDrill(drill); drill }
+            VocabStep.DONE -> drill
+        }
     }
 
     // Compare: record yourself, then hear the native version and yours back to back.
@@ -326,6 +382,11 @@ private fun PracticeScreen(
         }
 
         // The word
+        val cardScroll = rememberScrollState()
+        // In vocabulary drills, keep the current step and the result in view.
+        LaunchedEffect(drill) {
+            if (word.vocab != null && drill != VocabDrill()) cardScroll.animateScrollTo(cardScroll.maxValue)
+        }
         Card(
             Modifier
                 .weight(1f)
@@ -337,7 +398,7 @@ private fun PracticeScreen(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(cardScroll)
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -351,17 +412,32 @@ private fun PracticeScreen(
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                WordCard(word, result, speech)
-                AnimatedVisibility(
-                    visible = result != null || error != null,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    Column(Modifier.padding(top = 20.dp)) {
-                        error?.let {
-                            Text(it, color = ScoreRed, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                WordCard(word, result, speech, hideMeaning = word.vocab != null && !drill.meaningShown)
+                if (word.vocab != null) {
+                    error?.let {
+                        Text(
+                            it, color = ScoreRed, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        )
+                    }
+                    VocabPanel(
+                        word, drill, speech,
+                        onTypedMeaning = ::checkTypedMeaning,
+                        onSkip = ::skipStep,
+                        onAgain = { drill = VocabDrill() },
+                    )
+                } else {
+                    AnimatedVisibility(
+                        visible = result != null || error != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column(Modifier.padding(top = 20.dp)) {
+                            error?.let {
+                                Text(it, color = ScoreRed, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                            }
+                            result?.let { ResultPanel(it, word, speech) }
                         }
-                        result?.let { ResultPanel(it, word, speech) }
                     }
                 }
             }
@@ -415,6 +491,12 @@ private fun PracticeScreen(
             MicButton(
                 listening = speech.listening,
                 level = speech.level,
+                label = if (word.vocab == null) "Say it" else when (drill.step) {
+                    VocabStep.SAY -> "Say it"
+                    VocabStep.MEANING -> "Meaning"
+                    VocabStep.SENTENCE -> "Sentence"
+                    VocabStep.DONE -> "Again"
+                },
                 enabled = phase == ComparePhase.IDLE,
                 onClick = { if (speech.listening) speech.stopListening() else startListening() },
             )
@@ -546,10 +628,10 @@ private fun TopicPicker(level: Level, topic: String?, onTopic: (String?) -> Unit
 }
 
 @Composable
-private fun WordCard(word: Word, result: Assessment?, speech: Speech) {
+private fun WordCard(word: Word, result: Assessment?, speech: Speech, hideMeaning: Boolean = false) {
     var tipOpen by remember(word.focus) { mutableStateOf(false) }
     val size = when (word.level) {
-        Level.WORD, Level.PAIR -> 48.sp
+        Level.WORD, Level.PAIR, Level.VOCAB -> 48.sp
         Level.PHRASE -> 34.sp
         Level.SENTENCE, Level.TWISTER -> 28.sp
     }
@@ -569,9 +651,9 @@ private fun WordCard(word: Word, result: Assessment?, speech: Speech) {
         textAlign = TextAlign.Center,
     )
     Text(
-        word.en,
+        if (hideMeaning) "meaning hidden" else word.en,
         style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (hideMeaning) 0.5f else 1f),
         textAlign = TextAlign.Center,
     )
 
@@ -650,9 +732,9 @@ private fun WordCard(word: Word, result: Assessment?, speech: Speech) {
 }
 
 @Composable
-private fun MicButton(listening: Boolean, level: Float, enabled: Boolean, onClick: () -> Unit) {
+private fun MicButton(listening: Boolean, level: Float, label: String, enabled: Boolean, onClick: () -> Unit) {
     val ring by animateFloatAsState(if (listening) 1f + level * 0.35f else 1f, label = "ring")
-    LabeledButton(if (listening) "Listening…" else "Say it") {
+    LabeledButton(if (listening) "Listening…" else label) {
         Box(contentAlignment = Alignment.Center) {
             if (listening) {
                 Box(
@@ -691,7 +773,7 @@ private fun LabeledButton(label: String, button: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ResultPanel(a: Assessment, word: Word, speech: Speech) {
+internal fun ResultPanel(a: Assessment, word: Word, speech: Speech) {
     val color = scoreColor(a.score)
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {

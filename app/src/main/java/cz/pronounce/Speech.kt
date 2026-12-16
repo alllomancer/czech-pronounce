@@ -95,15 +95,16 @@ class Speech(private val context: Context) : RecognitionListener, TextToSpeech.O
         if (ttsReady) tts.stop()
     }
 
-    fun listen(onResult: (List<String>, FloatArray?) -> Unit, onFail: (String) -> Unit) {
+    /** Listens for speech. [language] is a BCP-47 tag: Czech by default, "en-US" for answering in English. */
+    fun listen(onResult: (List<String>, FloatArray?) -> Unit, onFail: (String) -> Unit, language: String = "cs-CZ") {
         val rec = recognizer ?: return onFail("No speech recognizer on this device. Install or enable the Google app.")
         stopSpeaking()
         this.onResult = onResult
         this.onFail = onFail
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "cs-CZ")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "cs-CZ")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
             putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
