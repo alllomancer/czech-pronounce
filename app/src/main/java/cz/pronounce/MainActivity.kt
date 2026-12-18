@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.ExpandLess
@@ -101,7 +102,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab { PRACTICE, PROGRESS }
+private enum class Tab { PRACTICE, DAILY, PROGRESS }
 
 @Composable
 fun App() {
@@ -109,6 +110,7 @@ fun App() {
     val speech = remember { Speech(context) }
     val recorder = remember { Recorder(context) }
     val progress = remember { Progress(context) }
+    val daily = remember { DailyLog(context) }
     DisposableEffect(Unit) {
         onDispose {
             speech.release()
@@ -148,6 +150,12 @@ fun App() {
                     label = { Text("Practice") },
                 )
                 NavigationBarItem(
+                    selected = tab == Tab.DAILY,
+                    onClick = { tab = Tab.DAILY },
+                    icon = { Icon(Icons.Filled.CalendarMonth, null) },
+                    label = { Text("Daily") },
+                )
+                NavigationBarItem(
                     selected = tab == Tab.PROGRESS,
                     onClick = { tab = Tab.PROGRESS },
                     icon = { Icon(Icons.Filled.BarChart, null) },
@@ -184,11 +192,18 @@ fun App() {
                     onResult = { a ->
                         result = a
                         // Nothing recognised is usually silence or a mis-tap, not a real attempt.
-                        if (a.heard != null && word.level != Level.VOCAB) progress.record(word, a.score)
+                        if (a.heard != null && word.level != Level.VOCAB) {
+                            progress.record(word, a.score)
+                            daily.record()
+                        }
                     },
-                    onRecord = { score -> progress.record(word, score) },
+                    onRecord = { score ->
+                        progress.record(word, score)
+                        daily.record()
+                    },
                     onError = { error = it; if (it != null) result = null },
                 )
+                Tab.DAILY -> DailyScreen(daily)
                 Tab.PROGRESS -> ProgressScreen(
                     progress = progress,
                     onPractise = { w ->

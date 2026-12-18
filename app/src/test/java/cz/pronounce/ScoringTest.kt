@@ -182,3 +182,46 @@ class TypedMeaningTest {
         assertTrue(!VocabCheck.meaning(listOf("dog"), m).correct)
     }
 }
+
+class DailyHistoryTest {
+    private val today = java.time.LocalDate.of(2026, 12, 18)
+    private fun d(day: Int) = java.time.LocalDate.of(2026, 12, day)
+
+    private val h = History(
+        entries = mapOf(
+            d(10) to DayEntry(25, 20), // met
+            d(11) to DayEntry(5, 20),  // not enough
+            // 12th: app not opened → missed
+            d(13) to DayEntry(20, 20),
+            d(14) to DayEntry(30, 20),
+            d(15) to DayEntry(10, 10), // goal was lower that day → still met
+            d(16) to DayEntry(12, 10),
+            d(17) to DayEntry(20, 20),
+            d(18) to DayEntry(3, 20),  // today, in progress
+        ),
+        goal = 20,
+        start = d(10),
+    )
+
+    @Test fun dayColours() {
+        assertEquals(DayStatus.MET, h.status(d(10), today))
+        assertEquals(DayStatus.MISSED, h.status(d(11), today))
+        assertEquals(DayStatus.MISSED, h.status(d(12), today))
+        assertEquals(DayStatus.MET, h.status(d(15), today))
+        assertEquals(DayStatus.TODAY, h.status(today, today))
+        assertEquals(DayStatus.NONE, h.status(d(9), today))  // before tracking started
+        assertEquals(DayStatus.NONE, h.status(d(19), today)) // future
+    }
+
+    @Test fun streakCountsUpToYesterdayWhileTodayIsUnfinished() {
+        assertEquals(5, h.streak(today)) // 13–17
+        val done = h.copy(entries = h.entries + (today to DayEntry(20, 20)))
+        assertEquals(DayStatus.MET, done.status(today, today))
+        assertEquals(6, done.streak(today))
+        assertEquals(6, done.bestStreak(today))
+    }
+
+    @Test fun monthTallySkipsTodayUntilMet() {
+        assertEquals(6 to 8, h.monthTally(2026, 12, today)) // 10–17: 6 met of 8
+    }
+}
